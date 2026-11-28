@@ -25,6 +25,14 @@ uniform vec3 CONE_POSITION = vec3(0.0, 2.0, 0.0); // tip of the cone
 uniform vec2 CONE_SIZE = vec2(1.0, -2.0);         // (base radius, -height): opens downward
 uniform vec3 lamp_origin = vec3(0.0);            // world position of the lamp's base
 uniform float lamp_scale = 1.0;                  // world size of one lamp unit
+uniform vec3 BULB_POS = vec3(0.0, 2.7, 0.0);       // bulb position in lamp units (the PoolLight)
+uniform float BULB_POWER = 1.0;                      // bulb intensity for the inverse-square law
+uniform vec3 ABSORPTION = vec3(0.12, 0.35, 0.9);    // Beer-Lambert absorption per lamp unit (R, G, B)
+uniform float PHASE_G = 0.5;                        // forward scattering of the wax (Henyey-Greenstein g)
+uniform float SUBSURFACE = 0.6;                         // strength of light glowing through the wax from the bulb side
+uniform float RIM_GLOW = 0.5;   // translucent edge glow where the wax is seen edge-on
+uniform float HEAT_LOW = 2.4;   // lamp height where the wax is hottest (yellow-orange)
+uniform float HEAT_HIGH = 5.5;  // lamp height where the wax is coolest (red)
 
 uniform sampler2D DEPTH_TEXTURE : hint_depth_texture, filter_linear_mipmap;
 uniform sampler2D GRADIENT : source_color, repeat_disable; // lava colors, edge (0) -> center (1)
@@ -82,7 +90,7 @@ float GetDist(vec3 p){
 	vec3 shape3_pos = (vec3(sin(t * -0.671), abs(sin(t * 0.272)), sin(t * 0.773)));
 	vec3 shape4_pos = (vec3(sin(t * 0.53), abs(sin(t * 0.351)), sin(t * -0.47)));
 
-	vec3 movescale = vec3(0.2, 3.0, 0.2);
+	vec3 movescale = vec3(0.2, 2.3, 0.2);
 
 	float sp1 = sdSphere(p, shape1_pos * movescale, SHAPE_SIZE * 0.5);
 	float sp2 = sdSphere(p, shape2_pos * movescale, SHAPE_SIZE * 0.75);
@@ -153,6 +161,29 @@ float WaxThickness(vec3 p, vec3 rd){
 	return t;
 }
 
+// Cheap 3D value noise for mottling the wax.
+float hash3(vec3 p){
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float vnoise(vec3 x){
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	float n000 = hash3(i);
+	float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
+	float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
+	float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
+	float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
+	float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
+	float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
+	float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
+	return mix(mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+	           mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
+}
+
 void fragment() {
 	float depth = texture(DEPTH_TEXTURE, SCREEN_UV).x;
 	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
@@ -187,21 +218,40 @@ void fragment() {
 
 	vec2 gradient_uv = vec2(clamp(g * g, 0.01, 1.0));
 
-	// The bulb sits under the glass: wax near it is brighter, and undersides facing it glow.
-	float above_bulb = max((ro + rd * d).y - BULB_HEIGHT, 0.0);
-	float bulb_light = 1.0 / (1.0 + BULB_FALLOFF * above_bulb * above_bulb);
-	float underside = 1.0 + UNDERLIGHT * max(-n.y, 0.0);
+	// --- Physical wax ----------------------------------------------------------------
+	// Light from the bulb reaches a point p through the wax. Beer-Lambert absorbs it per
+	// colour (yellow wax takes out blue fastest), and the wax scatters what gets through
+	// toward the eye (Henyey-Greenstein phase function). Nothing here is a fake falloff.
+	vec3 p = ro + rd * d;
+	vec3 from_bulb = p - BULB_POS;
+	float dist = length(from_bulb);
+	vec3 travel = from_bulb / max(dist, 1e-3);       // direction the bulb's light travels to p
+	float cos_theta = dot(travel, -rd);              // 1 = light heading straight at the eye
+	float hg = (1.0 - PHASE_G * PHASE_G) / pow(1.0 + PHASE_G * PHASE_G - 2.0 * PHASE_G * cos_theta, 1.5);
+	vec3 transmittance = exp(-ABSORPTION * dist);    // Beer-Lambert through the wax
+	float irradiance = BULB_POWER / max(dist * dist, 0.5); // inverse square, clamped near the bulb
 
-	// Translucency: light from the bulb passes through thin wax (paler, brighter) and is
-	// absorbed by thick wax (deeper color).
-	float through = WAX_DENSITY > 0.0 ? exp(-WAX_DENSITY * WaxThickness(ro + rd * d, rd)) : 0.0;
-	vec3 wax = mix(texture(GRADIENT, gradient_uv).rgb, THIN_COLOR, through);
+	// The gradient is the wax's pigment; mottling adds organic variation.
+	// Heat: the wax is yellow-orange near the bulb and red higher up, so colour follows height.
+	float heat = clamp((p.y - HEAT_LOW) / (HEAT_HIGH - HEAT_LOW), 0.0, 1.0);
+	vec3 wax = texture(GRADIENT, vec2(heat, 0.5)).rgb;
+	float mottle = 0.6 * vnoise(p * 5.0) + 0.4 * vnoise(p * 13.0);
+	wax *= mix(0.85, 1.15, mottle);
 
-	// Wax is lit by the bulb from inside (subsurface glow, kept as emission) and by the room
-	// outside (a dark diffuse body plus a glossy sheen, so highlights and reflections show).
-	EMISSION = wax * BRIGHTNESS * bulb_light * underside * (1.0 + 0.25 * through) * 0.85;
-	ALBEDO = wax * 0.08;
+	// Subsurface glow: bulb light enters the wax on the side facing the bulb and comes out
+	// through thin parts, so thin, bulb-facing wax glows (Beer-Lambert over the thickness).
+	float thick = WaxThickness(p, rd);
+	vec3 to_bulb_dir = -travel;
+	float facing = 0.5 + 0.5 * dot(n, to_bulb_dir);       // wrap lighting: soft, never fully dark
+	float t_avg = dot(transmittance, vec3(1.0 / 3.0));            // how much bulb light gets here
+	float thick_t = dot(exp(-ABSORPTION * thick), vec3(1.0 / 3.0));
+	vec3 glow = wax * irradiance * thick_t * facing * SUBSURFACE;
+	// Edges seen at grazing angles are thin, so light comes through them: a soft rim glow.
+	float rim = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.0);
+	vec3 edge = wax * irradiance * t_avg * rim * RIM_GLOW;
+	EMISSION = (wax * irradiance * t_avg * hg + glow + edge) * BRIGHTNESS; // colour from the gradient, brightness from optics
+	ALBEDO = wax * 0.15;   // thin surface reflectance: wax is mostly light passing through
 	ROUGHNESS = 0.22;
-	SPECULAR = 0.55;
+	SPECULAR = 0.46;       // n = 1.45 wax: F0 = 0.034, and SPECULAR = sqrt(F0 / 0.16)
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz); // SDF normal (lamp node has no rotation)
 }
