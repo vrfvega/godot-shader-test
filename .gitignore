@@ -1,0 +1,7 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Build output and macOS metadata
+build/
+.DS_Store

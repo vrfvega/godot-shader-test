@@ -1,0 +1,310 @@
+[gd_scene format=3 uid="uid://dmbm6xc7twnp4"]
+
+[ext_resource type="Shader" path="res://shaders/raymarch.gdshader" id="1_lava"]
+[ext_resource type="Script" path="res://scripts/fps_counter.gd" id="2_fps"]
+[ext_resource type="VoxelGIData" path="res://data/voxel_gi_data.res" id="3_gi"]
+[ext_resource type="Script" path="res://scripts/lava_lights.gd" id="4_lights"]
+[ext_resource type="Shader" path="res://shaders/glass.gdshader" id="5_glass"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/dark_wooden_planks/dark_wooden_planks_diff.jpg" id="x_dp_diff"]
+[ext_resource type="Texture2D" path="res://assets/textures/dark_wooden_planks/dark_wooden_planks_nor_gl.jpg" id="x_dp_nor"]
+[ext_resource type="Texture2D" path="res://assets/textures/dark_wooden_planks/dark_wooden_planks_rough.jpg" id="x_dp_rough"]
+[ext_resource type="Texture2D" path="res://assets/textures/dark_wooden_planks/dark_wooden_planks_ao.jpg" id="x_dp_ao"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_plate_02/metal_plate_02_nor_gl.jpg" id="x_mp_nor"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_plate_02/metal_plate_02_rough.jpg" id="x_mp_rough"]
+[ext_resource type="Texture2D" path="res://assets/hdri/studio_small_08_1k.hdr" id="x_hdri"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/dark_paneled_wood/dark_paneled_wood_diff.jpg" id="x_dp2_diff"]
+[ext_resource type="Texture2D" path="res://assets/textures/dark_paneled_wood/dark_paneled_wood_nor_gl.jpg" id="x_dp2_nor"]
+[ext_resource type="Texture2D" path="res://assets/textures/dark_paneled_wood/dark_paneled_wood_rough.jpg" id="x_dp2_rough"]
+[ext_resource type="Texture2D" path="res://assets/textures/dark_paneled_wood/dark_paneled_wood_ao.jpg" id="x_dp2_ao"]
+[ext_resource type="Texture2D" path="res://assets/textures/plywood/plywood_diff.jpg" id="x_pw_diff"]
+[ext_resource type="Texture2D" path="res://assets/textures/plywood/plywood_nor_gl.jpg" id="x_pw_nor"]
+[ext_resource type="Texture2D" path="res://assets/textures/plywood/plywood_rough.jpg" id="x_pw_rough"]
+[ext_resource type="Texture2D" path="res://assets/textures/plywood/plywood_ao.jpg" id="x_pw_ao"]
+
+[sub_resource type="PanoramaSkyMaterial" id="Sky_room"]
+panorama = ExtResource("x_hdri")
+energy_multiplier = 0.8
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("Sky_room")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0, 0, 0, 1)
+sky = SubResource("Sky")
+ambient_light_source = 3
+ambient_light_sky_contribution = 1.0
+ambient_light_energy = 0.03
+reflected_light_source = 2
+tonemap_mode = 1
+tonemap_exposure = 1.25
+glow_enabled = true
+glow_intensity = 0.25
+glow_bloom = 0.0
+glow_hdr_threshold = 1.5
+
+[sub_resource type="Gradient" id="Gradient_wax"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1.0, 0.7, 0.0, 1, 1, 0.8, 0.0, 1, 1, 0.9, 0.12, 1)
+
+[sub_resource type="GradientTexture1D" id="Tex_wax"]
+gradient = SubResource("Gradient_wax")
+
+[sub_resource type="ShaderMaterial" id="Mat_lava"]
+shader = ExtResource("1_lava")
+shader_parameter/GRADIENT = SubResource("Tex_wax")
+shader_parameter/BRIGHTNESS = 0.75
+shader_parameter/SHAPE_SIZE = 0.34
+shader_parameter/POOL_SIZE = 0.42
+shader_parameter/POSITION_OFFSET = Vector3(0, 2.35, 0)
+shader_parameter/CONE_POSITION = Vector3(0, 300.4, 0)
+shader_parameter/CONE_SIZE = Vector2(0.425, -300.15)
+shader_parameter/HEIGHT_FALLOFF = 0.0
+shader_parameter/BULB_HEIGHT = 2.3
+shader_parameter/BULB_FALLOFF = 0.06
+shader_parameter/UNDERLIGHT = 0.6
+shader_parameter/WAX_DENSITY = 6.0
+shader_parameter/THIN_COLOR = Color(1, 0.9, 0.1, 1)
+shader_parameter/TOP_HEIGHT = 3.6
+shader_parameter/TOP_SIZE = 0.36
+shader_parameter/lamp_origin = Vector3(0, 0.62, 0)
+shader_parameter/lamp_scale = 0.15
+
+[sub_resource type="CylinderMesh" id="Mesh_lava"]
+top_radius = 0.44
+bottom_radius = 0.44
+height = 3.5
+radial_segments = 48
+rings = 1
+
+[sub_resource type="ShaderMaterial" id="Mat_glass"]
+render_priority = 1
+shader = ExtResource("5_glass")
+shader_parameter/bulb_height = 0.965
+shader_parameter/glow_falloff = 35.0
+shader_parameter/edge_strength = 0.08
+shader_parameter/base_alpha = 0.01
+shader_parameter/liquid_tint = Color(1, 0.97, 0.8, 1)
+
+[sub_resource type="CylinderMesh" id="Mesh_glass"]
+material = SubResource("Mat_glass")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 3.5
+radial_segments = 96
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="Mat_metal"]
+albedo_color = Color(0.8, 0.8, 0.81, 1)
+metallic = 1.0
+metallic_specular = 0.5
+roughness = 0.36
+uv1_triplanar = true
+uv1_scale = Vector3(1.5, 1.5, 1.5)
+
+[sub_resource type="StandardMaterial3D" id="Mat_wall"]
+albedo_color = Color(0.62, 0.48, 0.38, 1)
+albedo_texture = ExtResource("x_dp2_diff")
+roughness_texture = ExtResource("x_dp2_rough")
+roughness = 1.0
+normal_enabled = true
+normal_texture = ExtResource("x_dp2_nor")
+ao_enabled = true
+ao_texture = ExtResource("x_dp2_ao")
+uv1_triplanar = true
+uv1_scale = Vector3(0.2, 0.2, 0.2)
+
+[sub_resource type="BoxMesh" id="Mesh_wall"]
+material = SubResource("Mat_wall")
+size = Vector3(6, 2.44, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ceiling"]
+albedo_color = Color(0.6, 0.55, 0.5, 1)
+albedo_texture = ExtResource("x_dp2_diff")
+roughness_texture = ExtResource("x_dp2_rough")
+roughness = 1.0
+normal_enabled = true
+normal_texture = ExtResource("x_dp2_nor")
+ao_enabled = true
+ao_texture = ExtResource("x_dp2_ao")
+uv1_triplanar = true
+uv1_scale = Vector3(0.2, 0.2, 0.2)
+
+[sub_resource type="BoxMesh" id="Mesh_ceiling"]
+material = SubResource("Mat_ceiling")
+size = Vector3(6, 0.1, 6)
+
+[sub_resource type="StandardMaterial3D" id="Mat_floor"]
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("x_dp_diff")
+roughness_texture = ExtResource("x_dp_rough")
+roughness = 1.0
+normal_enabled = true
+normal_texture = ExtResource("x_dp_nor")
+ao_enabled = true
+ao_texture = ExtResource("x_dp_ao")
+uv1_triplanar = true
+uv1_scale = Vector3(0.2, 0.2, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="Mat_pedestal"]
+albedo_color = Color(1, 0.95, 0.85, 1)
+albedo_texture = ExtResource("x_pw_diff")
+roughness_texture = ExtResource("x_pw_rough")
+roughness = 1.0
+normal_enabled = true
+normal_texture = ExtResource("x_pw_nor")
+ao_enabled = true
+ao_texture = ExtResource("x_pw_ao")
+uv1_triplanar = true
+uv1_scale = Vector3(0.8, 0.8, 0.8)
+
+[sub_resource type="CylinderMesh" id="Mesh_pedestal"]
+material = SubResource("Mat_pedestal")
+top_radius = 0.45
+bottom_radius = 0.44
+height = 0.62
+radial_segments = 128
+rings = 1
+
+[sub_resource type="CameraAttributesPractical" id="CamAttr"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 2.0
+dof_blur_far_transition = 0.8
+dof_blur_amount = 0.08
+
+[sub_resource type="PlaneMesh" id="Mesh_floor"]
+material = SubResource("Mat_floor")
+size = Vector2(200, 200)
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.9577, 0.0092, -0.287, 0, 0.9988, 0.0319, 0.2873, -0.0306, 0.9567, -0.45, 1.2, 1.5)
+attributes = SubResource("CamAttr")
+fov = 48.0
+
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("Mesh_floor")
+
+[node name="Pedestal" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 0)
+mesh = SubResource("Mesh_pedestal")
+
+[node name="WallLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(-0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, -0.70711, -2.1213, 1.22, 1.2213)
+cast_shadow = 0
+mesh = SubResource("Mesh_wall")
+
+[node name="WallRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, 0.70711, 2.1213, 1.22, 1.2213)
+cast_shadow = 0
+mesh = SubResource("Mesh_wall")
+
+[node name="WallBackLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, 0.70711, -2.1213, 1.22, 5.4639)
+cast_shadow = 0
+mesh = SubResource("Mesh_wall")
+
+[node name="WallBackRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(-0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, -0.70711, 2.1213, 1.22, 5.4639)
+cast_shadow = 0
+mesh = SubResource("Mesh_wall")
+
+[node name="Ceiling" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, 0.70711, 0, 2.49, 3.3426)
+cast_shadow = 0
+mesh = SubResource("Mesh_ceiling")
+
+[node name="ReflectionProbe" type="ReflectionProbe" parent="."]
+cull_mask = 1048567
+transform = Transform3D(0.70711, 0, -0.70711, 0, 1, 0, 0.70711, 0, 0.70711, 0, 1.22, 3.3426)
+update_mode = 1
+size = Vector3(6, 2.44, 6)
+box_projection = true
+interior = true
+ambient_mode = 0
+
+[node name="VoxelGI" type="VoxelGI" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, 3.3426)
+size = Vector3(9, 2.5, 9)
+data = ExtResource("3_gi")
+
+[node name="Lamp" type="Node3D" parent="."]
+transform = Transform3D(0.15, 0, 0, 0, 0.15, 0, 0, 0, 0.15, 0, 0.62, 0)
+
+[node name="Base" type="CSGPolygon3D" parent="Lamp"]
+layers = 8
+polygon = PackedVector2Array(0, 0, 1.08, 0, 1.08, 0.07, 1.02, 0.11, 0.85, 0.15, 0.62, 0.25, 0.46, 0.45, 0.38, 0.75, 0.36, 1.2, 0.38, 1.8, 0.43, 2.6, 0, 2.6)
+mode = 1
+spin_degrees = 360.0
+spin_sides = 192
+smooth_faces = true
+material = SubResource("Mat_metal")
+
+[node name="Lava" type="MeshInstance3D" parent="Lamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.35, 0)
+layers = 2
+cast_shadow = 0
+gi_mode = 0
+mesh = SubResource("Mesh_lava")
+material_override = SubResource("Mat_lava")
+script = ExtResource("4_lights")
+
+[node name="Glass" type="MeshInstance3D" parent="Lamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.35, 0)
+cast_shadow = 0
+layers = 2
+gi_mode = 0
+mesh = SubResource("Mesh_glass")
+
+[node name="Cap" type="CSGPolygon3D" parent="Lamp"]
+layers = 8
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.1, 0)
+polygon = PackedVector2Array(0, 0, 0.45, 0, 0.45, 0.72, 0.4432, 0.7981, 0.4229, 0.8739, 0.3897, 0.945, 0.3447, 1.0093, 0.2893, 1.0647, 0.225, 1.1097, 0.1539, 1.1429, 0.0781, 1.1632, 0, 1.17)
+mode = 1
+spin_degrees = 360.0
+spin_sides = 192
+smooth_faces = true
+material = SubResource("Mat_metal")
+
+[node name="PoolLight" type="OmniLight3D" parent="Lamp"]
+light_cull_mask = 1
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 0)
+light_color = Color(1, 0.82, 0.4, 1)
+light_energy = 0.08
+light_size = 0.35
+light_specular = 0.0
+shadow_enabled = true
+omni_range = 2.5
+
+[node name="Window" type="SpotLight3D" parent="."]
+transform = Transform3D(0.746, -0.1284, 0.6543, 0, 0.9823, 0.1924, -0.6673, -0.1435, 0.7314, 2.4, 1.2, 1.4)
+light_color = Color(1, 0.86, 0.66, 1)
+light_energy = 2.2
+light_size = 0.6
+light_cull_mask = 1
+spot_range = 8.0
+spot_angle = 30.0
+spot_attenuation = 0.8
+shadow_enabled = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="FPS" type="Label" parent="HUD"]
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 240.0
+offset_bottom = 36.0
+theme_override_colors/font_color = Color(0.85, 1, 0.85, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 18
+text = "-- FPS"
+script = ExtResource("2_fps")
